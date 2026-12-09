@@ -1,0 +1,63 @@
+name: Encrypted Neon backup
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: edumind-neon-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.ref_name == github.event.repository.default_branch && vars.NEON_BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: restore_check
+          POSTGRES_PASSWORD: disposable-runner-only
+          POSTGRES_DB: restore_check
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U restore_check -d restore_check"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - name: Install PostgreSQL client and age
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y age postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - name: Dump, restore and encrypt
+        env:
+          NEON_BACKUP_DSN: ${{ secrets.NEON_BACKUP_DSN }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          EXPECTED_REVISION: "0008_lexical_knowledge"
+          PGCONNECT_TIMEOUT: "15"
+          PGPASSWORD: disposable-runner-only
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${NEON_BACKUP_DSN:?Set the securely stored direct Neon connection string}"
+          : "${BACKUP_AGE_RECIPIENT:?Set the public age recipient}"
+          work="$(mktemp -d "$RUNNER_TEMP/edumind-backup.XXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          restore='postgresql://restore_check@127.0.0.1:5432/restore_check'
+          PGDATABASE="$NEON_BACKUP_DSN" pg_dump --format=custom --no-owner --no-privileges \
+            --schema=public --file="$work/edumind.dump"
+          psql "$restore" -w -v ON_ERROR_STOP=1 -qc 'CREATE EXTENSION IF NOT EXISTS vector'
+          pg_restore --dbname="$restore" --no-owner --no-privileges --exit-on-error \
+            "$work/edumind.dump"
+          revision="$(psql "$restore" -w -Atq -c 'SELECT version_num FROM public.alembic_version')"
+          test "$revision" = "$EXPECTED_REVISION"
+          psql "$restore" -w -v ON_ERROR_STOP=1 -qc \
+            "SELECT '[1,0]'::vector <=> '[1,0]'::vector; SELECT count(*) FROM public.users; SELECT count(*) FROM public.knowledge_documents" >/dev/null
+          age --recipient "$BACKUP_AGE_RECIPIENT" --output "$RUNNER_TEMP/edumind.dump.age" "$work/edumind.dump"
+      - name: Retain only the encrypted archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: edumind-neon-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/edumind.dump.age
+          if-no-files-found: error
+          retention-days: 7
