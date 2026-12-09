@@ -18,16 +18,18 @@ const protection = process.env.VERCEL_ENV === "preview"
 export const config = {
   buildCommand: "npm run build",
   outputDirectory: "dist",
-  rewrites: [
+  routes: [
+    {
+      src: "/.*",
+      headers: {
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "X-Frame-Options": "DENY",
+      },
+      continue: true,
+    },
     routes.rewrite("/api/v1/(.*)", `${backendOrigin()}/api/v1/$1`, protection),
-    { source: "/(.*)", destination: "/index.html" },
+    { handle: "filesystem" },
+    { src: "/.*", dest: "/index.html" },
   ],
-  headers: [{
-    source: "/(.*)",
-    headers: [
-      { key: "X-Content-Type-Options", value: "nosniff" },
-      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-      { key: "X-Frame-Options", value: "DENY" },
-    ],
-  }],
 };
