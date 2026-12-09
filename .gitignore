@@ -24,3 +24,5 @@ EduMind-Knowledge-Inbox/
 services/knowledge-inbox/journal.sqlite3*
 
 services/knowledge-inbox/test-output.txt
+
+.vercel/

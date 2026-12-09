@@ -1,0 +1,14 @@
+{
+  "name": "EduMind AI",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "forwardPorts": [5173],
+  "portsAttributes": {
+    "5173": { "label": "EduMind web", "onAutoForward": "notify" },
+    "8000": { "label": "EduMind API", "onAutoForward": "ignore" }
+  },
+  "postCreateCommand": "python -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requirements-dev.txt && npm ci --prefix frontend"
+}
