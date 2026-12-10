@@ -350,3 +350,25 @@ it("keeps a long answer readable and prepares continuation without sending autom
     "Continue the previous answer from where it stopped. Keep the same structure and do not repeat earlier sections.");
   expect(saved.fetcher.mock.calls.filter(([url]) => pathOf(url).endsWith("/messages"))).toHaveLength(0);
 });
+
+it("lets students search built-in material with the AI provider disabled", async () => {
+  const sent: string[] = [];
+  setup(false, (path, init) => {
+    if (path.endsWith("/capabilities")) {
+      return json({
+        available: false,
+        mode: "unconfigured",
+        local_study_available: true,
+        timeout_seconds: 20,
+      });
+    }
+    if (path.endsWith("/messages")) sent.push(JSON.parse(init.body as string).content);
+    return null;
+  });
+  await screen.findByText(/Search EduMind’s built-in study library/);
+  const field = screen.getByLabelText("Your question");
+  expect(field).toBeEnabled();
+  fireEvent.change(field, { target: { value: "What is a data matrix?" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send question" }));
+  await waitFor(() => expect(sent).toEqual(["What is a data matrix?"]));
+});

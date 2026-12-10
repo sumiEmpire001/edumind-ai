@@ -34,6 +34,7 @@ export interface Capabilities {
   available: boolean;
   mode: "unconfigured" | "verification" | "gemini";
   timeout_seconds: number;
+  local_study_available?: boolean;
   attachments_available?: boolean;
   image_generation?: boolean;
   web_research_available?: boolean;

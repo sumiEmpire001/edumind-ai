@@ -106,8 +106,12 @@ export default function Chat() {
   const [pollFailed, setPollFailed] = useState(false);
   const [draft, setDraft] = useState("");
   const [studyMode, setStudyMode] = useState<StudyMode>("explain");
-  const quiz = studyMode === "quiz";
-  const canSend = cap?.available || (!quiz && knowledgeAccess && /^\/knowledge\b/i.test(draft.trimStart()));
+  const localStudy = cap?.local_study_available === true;
+  const quiz = studyMode === "quiz" && !localStudy;
+  const explicitSearch = /^\/knowledge\b/i.test(draft.trimStart());
+  const canSend = cap?.available || (!quiz && (
+    (localStudy && !explicitSearch) || (knowledgeAccess && explicitSearch)
+  ));
   const [researchMode, setResearchMode] = useState<ResearchMode>("auto");
   const [researchWithFiles, setResearchWithFiles] = useState(false);
   const [sending, setSending] = useState(false);
@@ -322,6 +326,7 @@ export default function Chat() {
     event.preventDefault();
     const content = draft.trim();
     const id = conversationId;
+    const activeStudyMode = localStudy ? "explain" : studyMode;
     let mode: ResearchMode = "auto";
     if (!quiz && cap?.web_research_available) {
       mode = attached.length ? (researchWithFiles ? "on" : "off") : researchMode;
@@ -344,7 +349,7 @@ export default function Chat() {
       attempt.current.conversation !== id ||
       attempt.current.content !== content ||
       attempt.current.researchMode !== mode ||
-      attempt.current.studyMode !== studyMode ||
+      attempt.current.studyMode !== activeStudyMode ||
       attempt.current.attachmentKey !== attached.map((a) => a.id).join(",")
     )
       attempt.current = {
@@ -353,7 +358,7 @@ export default function Chat() {
         content,
         attachmentKey: attached.map((a) => a.id).join(","),
         researchMode: mode,
-        studyMode,
+        studyMode: activeStudyMode,
       };
     const question = attempt.current;
     try {
@@ -752,7 +757,13 @@ export default function Chat() {
             academic AI guidance.
           </p>
         )}
-        {cap && !cap.available && (
+        {localStudy && (
+          <p className="chat-mode">
+            Search EduMind’s built-in study library for attributed excerpts. Try a topic
+            in statistics, academic writing, or engineering project ideas.
+          </p>
+        )}
+        {cap && !cap.available && !localStudy && (
           <p className="chat-mode">
             AI answers aren’t connected yet. You can still create, rename and
             remove conversations.
@@ -1021,8 +1032,10 @@ export default function Chat() {
               maxLength={4000}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={quiz ? "Enter a topic or answer the quiz question…" : "Ask EduMind a study question…"}
-              disabled={sending || pending || !canSend}
+              placeholder={quiz ? "Enter a topic or answer the quiz question…" : localStudy
+                ? "Search a study topic, e.g. sampling methods…"
+                : "Ask EduMind a study question…"}
+              disabled={sending || pending || (!canSend && !localStudy)}
             />
             <div className="composer-bottom">
               <details className="study-options" key={`options-${conversationId}`} onKeyDown={(event) => {
@@ -1037,11 +1050,11 @@ export default function Chat() {
               <label htmlFor="study-mode">Study mode</label>
               <select
                 id="study-mode"
-                value={studyMode}
-                disabled={sending || pending}
+                value={localStudy ? "explain" : studyMode}
+                disabled={sending || pending || localStudy}
                 onChange={(event) => setStudyMode(event.target.value as StudyMode)}
               >
-                <option value="explain">Explain</option>
+                <option value="explain">{localStudy ? "Library search" : "Explain"}</option>
                 <option value="quiz">Quiz me</option>
               </select>
               {quiz && <small>Practice one question at a time using the topic or material you share.</small>}

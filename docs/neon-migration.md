@@ -63,3 +63,12 @@ seven days. Public-repository inactivity can pause GitHub schedules.
 Promote only after browser registration, login and session refresh work through
 the same-origin HTTPS route, admin authorization works, document and AI flows
 pass, and a backup has been recovered without replacing either source database.
+
+## Study Chat without external APIs
+
+Set `LOCAL_STUDY_ONLY=true` on the backend to answer text searches from the
+bundled, licensed study library. The mode disables Gemini and live web research,
+including when a key is present. Study Chat shows attributed excerpts and says
+when the library has no match. Contributor and administrator library commands
+retain their existing permissions. Studio supports manual writing and export.
+The launch script enables this mode in Codespaces.

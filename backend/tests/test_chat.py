@@ -533,3 +533,38 @@ def test_transient_knowledge_database_failure_retries(chat, monkeypatch):
     assert len(calls) == 2
     assert chat.provider.calls == 1
     assert "temporarily unavailable" not in str(result.json())
+
+
+def test_local_study_uses_bundled_sources_without_provider_calls(chat):
+    chat.settings.local_study_only = True
+    chat.client.app.state.academic_provider = UnconfiguredProvider()
+    caps = chat.client.get("/api/v1/chat/capabilities", headers=chat.headers).json()
+    assert caps["local_study_available"] and not caps["available"]
+    assert not caps["attachments_available"]
+    cid, request_id = create(chat), uuid4()
+    first = send(chat, cid, "What is a data matrix?", request_id)
+    assert first.status_code == 201
+    answer = first.json()["messages"][-1]
+    assert answer["provider"] == "knowledge"
+    assert "data matrix" in answer["content"].lower()
+    assert "OpenIntro" in answer["content"]
+    assert send(chat, cid, "What is a data matrix?", request_id).status_code == 200
+    missing = send(chat, cid, "Explain zephyrological quasars")
+    assert "couldn’t find" in missing.json()["messages"][-1]["content"]
+    assert send(chat, cid, "Current headlines", research_mode="on").status_code == 422
+    assert send(chat, cid, "Test me", study_mode="quiz").status_code == 422
+    assert send(chat, cid, "/knowledge data matrix").status_code == 403
+
+
+def test_local_study_settings_disable_remote_services(monkeypatch):
+    monkeypatch.setenv("LOCAL_STUDY_ONLY", "true")
+    monkeypatch.setenv("WEB_RESEARCH_ENABLED", "true")
+    monkeypatch.setenv("RAG_ENABLED", "true")
+    monkeypatch.setenv("GEMINI_API_KEY", "fixture-value")
+    config = Settings(
+        database_url="postgresql+psycopg://localhost/edumind",
+        jwt_secret="fixture-signing-key-with-at-least-32-bytes",
+    )
+    assert config.local_study_only
+    assert not config.web_research_enabled and not config.rag_enabled
+    assert config.gemini_api_key is None

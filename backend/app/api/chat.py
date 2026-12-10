@@ -30,9 +30,11 @@ def capabilities(request: Request, identity: Current):
     settings = request.app.state.settings
     return {
         "available": provider.available,
+        "local_study_available": settings.local_study_only,
         "mode": provider.mode,
         "timeout_seconds": request.app.state.settings.chat_timeout_seconds,
-        "attachments_available": bool(
+        "attachments_available": not settings.local_study_only
+        and bool(
             getattr(request.app.state, "object_store", None)
             or (settings.blob_store_id and settings.blob_read_write_token)
             or (

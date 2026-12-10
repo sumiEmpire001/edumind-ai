@@ -41,6 +41,7 @@ class Settings(BaseSettings):
         default="gemini-3.1-flash-lite", pattern=r"^[a-zA-Z0-9.\-]+$"
     )
     web_research_enabled: bool = True
+    local_study_only: bool = False
     gemini_attempts: int = Field(default=3, ge=1, le=3)
     gemini_timeout_seconds: float = Field(default=50, ge=10, le=60)
     chat_user_limit: int = Field(default=20, ge=1)
@@ -103,6 +104,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def production_transport(self) -> "Settings":
+        if self.local_study_only:
+            self.gemini_api_key = None
+            self.web_research_enabled = False
+            self.rag_enabled = False
         if self.cookie_samesite == "none" and not self.secure_cookies:
             raise ValueError("SameSite=None requires production HTTPS secure cookies")
         if self.app_env == "production":

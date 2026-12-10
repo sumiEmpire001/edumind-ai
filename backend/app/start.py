@@ -33,15 +33,18 @@ def main():
             logging.error("migration_failed category=%s", category)
             raise SystemExit(1) from None
     from app.auth.initial_admin import initialize
+    from app.core.config import get_settings
 
     initialize()
-    if os.environ.get("CHECK_GEMINI_MODELS") == "true":
+
+    if os.environ.get("CHECK_GEMINI_MODELS") == "true" and not get_settings().local_study_only:
         from google import genai
         from google.genai import errors, types
 
-        from app.core.config import DEFAULT_GEMINI_MODEL, get_settings
+        from app.core.config import DEFAULT_GEMINI_MODEL
 
-        key = os.environ.get("GEMINI_API_KEY", "")
+        settings = get_settings()
+        key = settings.gemini_api_key.get_secret_value() if settings.gemini_api_key else ""
         client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=10000))
         try:
             models = [

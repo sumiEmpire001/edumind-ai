@@ -1,6 +1,7 @@
 """Find approved passages directly from Study Chat."""
 
 import re
+from functools import lru_cache
 
 from sqlalchemy.orm import Session
 
@@ -217,3 +218,52 @@ def project_topics(engine, source_id):
     if not sources:
         return "The project catalogue is currently unavailable or removed from retrieval.", []
     return "\n\n".join(blocks), sources
+
+
+def local_terms(value):
+    return set(re.findall(r"[^\W_]{2,}", value.casefold())) - STOP_WORDS
+
+
+@lru_cache(maxsize=1)
+def bundled_sections():
+    from app.knowledge.starter import load_sources
+
+    return [
+        (source, heading, content, local_terms(heading), local_terms(content))
+        for source in load_sources()
+        for heading, content in source["sections"]
+    ]
+
+
+def local_answer(question, query):
+    """Return attributed excerpts from the packaged corpus without network calls."""
+    sections = bundled_sections()
+    if query and query.startswith("catalogue:"):
+        source_id = query.removeprefix("catalogue:")
+        matches = [item for item in sections if item[0]["id"] == source_id][::5][:3]
+    else:
+        terms = local_terms(question)
+        matches = [item for item in sections if terms and terms <= (item[3] | item[4])]
+        matches.sort(key=lambda item: (-len(terms & item[3]), len(item[4])))
+        matches = matches[:3]
+    if not matches:
+        return (
+            "I couldn’t find a matching passage in EduMind’s built-in library. "
+            "Try a shorter topic, such as random sampling, literature review, "
+            "or an engineering project topic."
+        )
+
+    blocks = ["### From EduMind’s built-in library"]
+    for source, heading, content, _, _ in matches:
+        excerpt = " ".join(content.split())
+        if len(excerpt) > 650:
+            excerpt = excerpt[:650].rsplit(" ", 1)[0] + "…"
+        blocks.append(
+            f"**{plain_markdown(heading)}**\n\n"
+            f"> {plain_markdown(excerpt)}\n\n"
+            f"Source: [{plain_markdown(source['title'])}](<{source['url']}>) "
+            f"— {plain_markdown(source['author'])} · "
+            f"[{source['license']}](<{source['license_url']}>). "
+            f"{plain_markdown(source['changes'])}"
+        )
+    return "\n\n".join(blocks)

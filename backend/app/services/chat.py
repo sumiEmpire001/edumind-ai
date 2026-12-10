@@ -252,7 +252,7 @@ def prepare(
         # Completed pairs only; never mix owners/conversations, pending work, or failed questions.
         previous = (
             []
-            if explicit_search
+            if explicit_search or config.local_study_only
             else list(
                 db.scalars(
                     select(Message)
@@ -481,7 +481,18 @@ async def submit(
 ) -> TurnResult:
     quiz = data.study_mode == "quiz"
     query = None if quiz else knowledge_chat.topic(data.content)
-    news = not quiz and query is None and not data.attachment_ids and is_live_news(data.content)
+    local = (
+        config.local_study_only and not quiz and (query is None or query.startswith("catalogue:"))
+    )
+    news = (
+        not config.local_study_only
+        and not quiz
+        and query is None
+        and not data.attachment_ids
+        and is_live_news(data.content)
+    )
+    if config.local_study_only and (quiz or data.attachment_ids or data.research_mode == "on"):
+        raise HTTPException(422, "Local study search accepts text questions without web research.")
     if query is not None and data.attachment_ids:
         raise HTTPException(422, "Remove attachments before searching approved knowledge.")
     ticket = await run_in_threadpool(
@@ -492,12 +503,27 @@ async def submit(
         cid,
         data,
         config,
-        provider.available or query is not None or news,
+        provider.available or local or query is not None or news,
         trace,
         store,
     )
     if ticket.cached is not None:
         return ticket.cached
+    if local:
+        answer = await run_in_threadpool(knowledge_chat.local_answer, data.content, query)
+        return await run_in_threadpool(
+            complete,
+            engine,
+            owner,
+            sid,
+            cid,
+            data.request_id,
+            answer,
+            None,
+            knowledge_chat.PROVIDER,
+            trace,
+            [],
+        )
     if query is not None or news:
         code, sources = None, []
         try:

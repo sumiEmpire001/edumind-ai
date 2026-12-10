@@ -8,6 +8,7 @@ export POSTGRES_USER=edumind
 export POSTGRES_PASSWORD=codespace-local-postgres
 export DATABASE_URL="postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}"
 export APP_ENV=development
+export LOCAL_STUDY_ONLY=true
 export VITE_API_BASE_URL=/
 if [[ -n "${CODESPACE_NAME:-}" ]]; then
     export CORS_ORIGINS="[\"https://${CODESPACE_NAME}-5173.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}\"]"
